@@ -1,7 +1,7 @@
 // Мобильное меню и форма заявки.
-// Заявка уходит на send.php (на хостинге): он сохраняет её и присылает в Telegram.
+// Заявка уходит на FormSubmit (бесплатный сервис без регистрации): он пересылает её на почту владельца.
 (function () {
-  var ENDPOINT = 'send.php';
+  var ENDPOINT = 'https://formsubmit.co/ajax/sentivalk@yandex.ru';
 
   var toggle = document.querySelector('.menu-toggle');
   var nav = document.getElementById('site-nav');
@@ -30,6 +30,7 @@
   var submit = form.querySelector('.lead-form__submit');
   var consent = form.elements.consent;
   var consentLabel = consent.closest('.consent');
+  var honeypot = form.elements._honey;
   var FALLBACK = ' Напишите напрямую в Telegram @leyurtim или позвоните: +7 (915) 565-53-22.';
 
   function setStatus(text, kind) {
@@ -71,14 +72,31 @@
 
     submit.disabled = true;
     setStatus('Отправляю заявку…', '');
-    fetch(ENDPOINT, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } })
+    var data = {
+      'Как обращаться': name.value.trim(),
+      'Телефон или Telegram': contact.value.trim(),
+      'Сайт': form.elements.site.value.trim() || '—',
+      'Что продаёт и регион': form.elements.task.value.trim() || '—',
+      'Бюджет в месяц': form.elements.budget.value || '—',
+      'Откуда узнал': form.elements.source.value || '—',
+      _subject: 'Заявка с сайта yuryland.ru',
+      _template: 'table',
+      _captcha: 'false'
+    };
+    // Ответить можно одним письмом, только если оставили почту.
+    if (contact.value.indexOf('@') !== -1) data._replyto = contact.value.trim();
+    fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data)
+    })
       .then(function (res) {
-        return res.json().catch(function () { return {}; }).then(function (data) {
-          if (res.ok && data.ok) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          // Honeypot заполнен ботом – притворяемся, что всё отправилось.
+          var ok = res.ok && (body.success === 'true' || (honeypot && honeypot.value));
+          if (ok) {
             form.reset();
             setStatus('Заявка отправлена. Отвечу с 9:00 до 21:00 по Москве.', 'ok');
-          } else if (res.status === 429) {
-            setStatus('Слишком много заявок подряд – попробуйте через час.' + FALLBACK, 'error');
           } else {
             setStatus('Заявка не отправилась.' + FALLBACK, 'error');
           }
